@@ -7,17 +7,15 @@ on:
 
 jobs:
   build:
-    name: Build Custom APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
     steps:
-      - name: Checkout this repo
+      - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Clone MAME4droid 2024 source
-        run: |
-          git clone --depth=1 https://github.com/seleuco/MAME4droid-2024.git mame4droid-src
+      - name: Clone MAME4droid source
+        run: git clone --depth=1 https://github.com/seleuco/MAME4droid-2024.git src
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -27,26 +25,29 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
 
-      - name: Install NDK
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Install NDK and CMake
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Grant Gradle permission
-        run: chmod +x mame4droid-src/gradlew
+        run: chmod +x src/gradlew
 
-      - name: Build Release APK
-        working-directory: mame4droid-src
-        run: |
-          ./gradlew assembleRelease --no-daemon 2>&1 | tail -80
+      - name: Build APK
+        working-directory: src
+        run: ./gradlew assembleRelease --no-daemon -x test
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
 
       - name: Sign APK
         run: |
-          keytool -genkey -v -keystore debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
-          APK=$(find mame4droid-src -name "*.apk" | head -1)
+          keytool -genkey -v -keystore my.keystore -alias key -keyalg RSA -keysize 2048 -validity 10000 -storepass mypass123 -keypass mypass123 -dname "CN=Dev,O=Dev,C=US"
+          APK=$(find src -name "*.apk" -not -path "*/intermediates/*" | head -1)
+          echo "APK found: $APK"
           $ANDROID_HOME/build-tools/*/zipalign -v 4 "$APK" aligned.apk
-          $ANDROID_HOME/build-tools/*/apksigner sign --ks debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out MAME_Custom.apk aligned.apk
+          $ANDROID_HOME/build-tools/*/apksigner sign --ks my.keystore --ks-key-alias key --ks-pass pass:mypass123 --key-pass pass:mypass123 --out MAME_Custom.apk aligned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
